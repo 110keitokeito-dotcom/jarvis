@@ -533,7 +533,9 @@ function handleFinal(t){
   if (mode==="awake"){
     const cmd = t.replace(WAKE, "").replace(/^[、。,\s]+/, "").trim();
     if (!cmd) { armAwake(); return; }
-    setLive(cmd); command(cmd); return;
+        setLive(cmd);
+    handleHomeCommand(cmd).then(done => { if (!done) command(cmd); });
+    return;
   }
   if (mode!=="idle" || !$("useWake").checked) return;
   const m = t.match(WAKE);
@@ -811,5 +813,45 @@ $("resetBtn").onclick = () => { events=[]; devices=JSON.parse(JSON.stringify(DEF
 renderSched(); renderDevs();
 })();
 </script>
+  const SB_RELAY_URL = 'https://script.google.com/macros/s/https://script.google.com/macros/s/AKfycbxcnyhCP5g9BfQZN-wcnhGWloR19mEf0A3XlfeBZYb7ipIKzyAYNewuN9V453IgVOme/exec/exec';
+
+function getJarvisKey() {
+  let key = localStorage.getItem('jarvisKey');
+  if (!key) {
+    key = prompt('SwitchBot中継の合言葉を入力してください');
+    if (key) localStorage.setItem('jarvisKey', key);
+  }
+  return key;
+}
+
+async function curtain(cmd, value) {
+  const params = new URLSearchParams({ key: getJarvisKey(), cmd });
+  if (value !== undefined) params.set('value', value);
+  const res = await fetch(SB_RELAY_URL + '?' + params);
+  const data = await res.json();
+  if (data.statusCode !== 100) {
+    console.error('SwitchBotエラー', data);
+    if (data.error === 'unauthorized') localStorage.removeItem('jarvisKey');
+    return false;
+  }
+  return true;
+}
+
+async function handleHomeCommand(text) {
+  if (/カーテン.*(開け|ひらい|オープン)/.test(text)) {
+    if (await curtain('open')) speak('カーテンを開けます');
+    return true;
+  }
+  if (/カーテン.*(閉め|しめ|クローズ)/.test(text)) {
+    if (await curtain('close')) speak('カーテンを閉めます');
+    return true;
+  }
+  const m = text.match(/カーテン.*?(\d+)/);
+  if (m) {
+    if (await curtain('pos', m[1])) speak(`カーテンを${m[1]}にします`);
+    return true;
+  }
+  return false;
+}
 </body>
 </html>
