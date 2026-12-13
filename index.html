@@ -813,7 +813,10 @@ $("resetBtn").onclick = () => { events=[]; devices=JSON.parse(JSON.stringify(DEF
 renderSched(); renderDevs();
 })();
 </script>
-  const SB_RELAY_URL = 'https://script.google.com/macros/s/https://script.google.com/macros/s/AKfycbxcnyhCP5g9BfQZN-wcnhGWloR19mEf0A3XlfeBZYb7ipIKzyAYNewuN9V453IgVOme/exec/exec';
+  // ===== index.html に前回貼ったブロックを、これに丸ごと差し替え =====
+// （SB_RELAY_URL の行は、今入っている自分のURLのまま残す）
+
+const SB_RELAY_URL = 'https://script.google.com/macros/s/XXXXXXXX/exec';
 
 function getJarvisKey() {
   let key = localStorage.getItem('jarvisKey');
@@ -824,9 +827,8 @@ function getJarvisKey() {
   return key;
 }
 
-async function curtain(cmd, value) {
-  const params = new URLSearchParams({ key: getJarvisKey(), cmd });
-  if (value !== undefined) params.set('value', value);
+async function sb(cmd, extra = {}) {
+  const params = new URLSearchParams({ key: getJarvisKey(), cmd, ...extra });
   const res = await fetch(SB_RELAY_URL + '?' + params);
   const data = await res.json();
   if (data.statusCode !== 100) {
@@ -838,20 +840,52 @@ async function curtain(cmd, value) {
 }
 
 async function handleHomeCommand(text) {
-  if (/カーテン.*(開け|ひらい|オープン)/.test(text)) {
-    if (await curtain('open')) speak('カーテンを開けます');
+  // ---- カーテン ----
+  if (/カーテン/.test(text)) {
+    const n = text.match(/(\d+)/);
+    if (/(開け|ひらい|オープン)/.test(text)) {
+      if (await sb('open')) speak('カーテンを開けます');
+    } else if (/(閉め|しめ|クローズ)/.test(text)) {
+      if (await sb('close')) speak('カーテンを閉めます');
+    } else if (n) {
+      if (await sb('pos', { value: n[1] })) speak(`カーテンを${n[1]}にします`);
+    } else {
+      return false;
+    }
     return true;
   }
-  if (/カーテン.*(閉め|しめ|クローズ)/.test(text)) {
-    if (await curtain('close')) speak('カーテンを閉めます');
+
+  // ---- エアコン ----
+  if (/(エアコン|暖房|冷房|除湿)/.test(text)) {
+    const n = text.match(/(\d+)\s*度/);
+    const mode = /暖房/.test(text) ? 'heat'
+               : /冷房/.test(text) ? 'cool'
+               : /除湿/.test(text) ? 'dry'
+               : null;
+    if (/(消し|けし|切っ|きっ|止め|とめ|オフ)/.test(text)) {
+      if (await sb('ac_off')) speak('エアコンを止めます');
+    } else if (n || mode) {
+      const temp = n ? n[1] : (mode === 'cool' ? 26 : 22);
+      const m = mode || 'auto';
+      const label = { heat: '暖房', cool: '冷房', dry: '除湿', auto: '自動' }[m];
+      if (await sb('ac_set', { temp, mode: m })) speak(`${label}${temp}度にします`);
+    } else {
+      if (await sb('ac_on')) speak('エアコンをつけます');
+    }
     return true;
   }
-  const m = text.match(/カーテン.*?(\d+)/);
-  if (m) {
-    if (await curtain('pos', m[1])) speak(`カーテンを${m[1]}にします`);
+
+  // ---- プロジェクター ----
+  if (/プロジェクター/.test(text)) {
+    if (/(消し|けし|切っ|きっ|止め|とめ|オフ)/.test(text)) {
+      if (await sb('proj_off')) speak('プロジェクターを消します');
+    } else {
+      if (await sb('proj_on')) speak('プロジェクターをつけます');
+    }
     return true;
   }
-  return false;
+
+  return false; // 家電コマンドではなかった
 }
 </body>
 </html>
